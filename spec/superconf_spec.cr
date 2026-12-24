@@ -520,12 +520,16 @@ describe Superconf do
       Superconf.get("t9.beta", Int32).should eq 22
     end
 
-    it "ignores a sequence value for a scalar key (no silent stringification)" do
-      # A YAML/JSON sequence is not a scalar leaf. It must be ignored like a
-      # mapping value for a scalar key — not fall through and get stored as the
-      # array's Crystal inspect string (e.g. "[1, 2, 3]") into a String option.
+    it "raises Error for a list or a mapping given to an option" do
+      # Neither is a scalar leaf: it must not be dropped silently, nor stored
+      # as its Crystal inspect string (e.g. "[1, 2, 3]") in a String option.
       Superconf.register "t9b.title", "orig"
-      Superconf.load_yaml "t9b.title: [1, 2, 3]"
+      expect_raises(Superconf::Error, /invalid value for "t9b.title" \(x.yml\): an option takes a single value, not a list/) do
+        Superconf.load_yaml "t9b.title: [1, 2, 3]", "x.yml"
+      end
+      expect_raises(Superconf::Error, /an option takes a single value, not a mapping/) do
+        Superconf.load_yaml "t9b: {title: {a: 1}}", "x.yml"
+      end
       Superconf.get("t9b.title", String).should eq "orig" # untouched, no garbage
       Superconf["t9b.title"].source.should eq Superconf::Source::Default
 
@@ -533,6 +537,49 @@ describe Superconf do
       # and still applies.
       Superconf.load_yaml %(t9b.title: "[1, 2, 3]")
       Superconf.get("t9b.title", String).should eq "[1, 2, 3]"
+    end
+
+    it "skips a list for an option a higher-precedence source already set" do
+      Superconf.register "t9d.n", 1
+      Superconf.set "t9d.n", 2
+      Superconf.load_yaml "t9d.n: [3]"
+      Superconf.get("t9d.n", Int32).should eq 2
+    end
+
+    it "takes a mapping under a key that is both an option and a group" do
+      Superconf.register "t9e", 1
+      Superconf.register "t9e.sub", 1
+      Superconf.load_yaml "t9e: {sub: 5}"
+      Superconf.get("t9e.sub", Int32).should eq 5
+      Superconf.load_yaml "t9e: 6"
+      Superconf.get("t9e", Int32).should eq 6
+      expect_raises(Superconf::Error, /not a list/) { Superconf.load_yaml "t9e: [7]" }
+    end
+
+    it "passes unknown config keys to the on_unknown_key block" do
+      Superconf.register "t9f.alpha", 0
+      seen = [] of {String, String}
+      Superconf.on_unknown_key { |key, origin| seen << {key, origin} }
+      begin
+        Superconf.load_yaml <<-YAML, "x.yml"
+          t9f:
+            alhpa: 1
+            alpha: 2
+          t9f.beta: ~
+          stranger: {a: 1, b: [2]}
+          list: [1]
+          YAML
+        seen.should eq [{"t9f.alhpa", "x.yml"}, {"t9f.beta", "x.yml"}, {"stranger", "x.yml"}, {"list", "x.yml"}]
+        Superconf.get("t9f.alpha", Int32).should eq 2
+
+        # Another block replaces it; one that raises makes the load strict.
+        Superconf.on_unknown_key { |key, _| raise Superconf::Error.new("unknown #{key}") }
+        expect_raises(Superconf::Error, "unknown stranger") { Superconf.load_yaml "stranger: 3" }
+        seen.size.should eq 4
+      ensure
+        Superconf.ignore_unknown_keys
+      end
+      Superconf.load_yaml "stranger: 3" # ignored again
     end
 
     it "treats a present-but-empty config scalar as unset for a typed option, instead of crashing" do

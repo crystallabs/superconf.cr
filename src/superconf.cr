@@ -27,6 +27,33 @@ module Superconf
   # Application name used by `default_config_path` (e.g. `~/.config/<name>/...`).
   class_property app_name : String
 
+  @@on_unknown_key : Proc(String, String, Nil)? = nil
+
+  # Registers the block called for each config-file entry that names no
+  # registered option, with the entry's key and the document's origin. Without
+  # one such entries are ignored: a file may be shared with another program,
+  # or be older than the options it is read with. A program that knows better
+  # can warn, or be strict and raise, which ends the load at that entry, the
+  # ones before it applied:
+  #
+  # ```
+  # Superconf.on_unknown_key do |key, origin|
+  #   raise Superconf::Error.new("unknown config option #{key.inspect} (#{origin})")
+  # end
+  # ```
+  #
+  # An unknown group is one entry, reported under its own name, not once per
+  # key in it. There is one block: another call replaces it. Set it before
+  # `configure!`/`load_*`, once every option is registered.
+  def self.on_unknown_key(&block : String, String ->) : Nil
+    @@on_unknown_key = block
+  end
+
+  # Drops the `on_unknown_key` block: unknown entries are ignored again.
+  def self.ignore_unknown_keys : Nil
+    @@on_unknown_key = nil
+  end
+
   # Look up an option, or `nil`.
   def self.[]?(key : String) : AbstractOption?
     @@options[key]?
@@ -641,7 +668,8 @@ module Superconf
   # Load a YAML document (string or IO) at *source*, `Source::ConfigFile` by
   # default. Accepts nested group mappings (`screen: {resize_interval: 0.5}`)
   # and/or flat dotted keys (`screen.resize_interval: 0.5`). Unknown keys are
-  # ignored.
+  # ignored, or passed to the `on_unknown_key` block if there is one. A list or
+  # a mapping given to an option, which takes a single value, is an `Error`.
   #
   # Pass `source: Source::Runtime` for a document the user asked to have
   # applied now — a settings file picked in a dialog — so it also replaces
@@ -821,32 +849,54 @@ module Superconf
 
   private def self.apply_any(any : YAML::Any, source : Source, origin : String, prefix : String = "", depth : Int32 = 0) : Nil
     raise too_deep(origin) if depth > MAX_DEPTH
-    if h = any.as_h?
-      h.each do |k, v|
-        # A null key (`~: ...`) names nothing: skipped, rather than folded
-        # into "" and its children taken for top-level entries.
-        next if k.raw.nil?
-        name = k.as_s? || k.raw.to_s
-        key = prefix.empty? ? name : "#{prefix}.#{name}"
-        apply_any v, source, origin, key, depth + 1
-      end
-    else
-      return if prefix.empty?
-      return if any.raw.nil?
+    # Only the document itself has no prefix, and `check_document` let only a
+    # mapping or an empty one through.
+    return apply_entries(any, source, origin, prefix, depth) if prefix.empty?
+
+    opt = @@options[prefix]?
+    # A key can be an option and a group at once (`screen`, `screen.width`):
+    # a mapping is then the group's.
+    if group?(prefix) && (opt.nil? || any.as_h?)
       # A group's name given a value (`screen: 5`) sets none of its options;
       # say so rather than drop the entry, as a mistyped file would be.
-      opt = @@options[prefix]?
-      if opt.nil? && group?(prefix)
+      unless any.as_h? || any.raw.nil?
         raise Error.new("invalid value for #{prefix.inspect} (#{origin}): a group of options takes a mapping")
       end
-      # Only a *scalar* is a settable leaf value. A mapping is handled above; a
-      # sequence is ignored too, instead of falling through to `scalar_to_s`,
-      # which would stringify the array's Crystal inspect form (e.g.
-      # `[1, 2, 3]`) into a String option (or raise for a typed one). A quoted
-      # scalar that merely *looks* like a list (`key: "[1,2,3]"`) still applies.
-      return if any.as_a?
-      apply_string opt, scalar_to_s(any), source, "#{origin} (#{prefix})" if opt
+      apply_entries any, source, origin, prefix, depth
+    elsif opt
+      apply_value opt, any, source, origin, prefix
+    else
+      @@on_unknown_key.try &.call(prefix, origin)
     end
+  end
+
+  # Applies each entry of the mapping *any*, the group *prefix* or the whole
+  # document.
+  private def self.apply_entries(any : YAML::Any, source : Source, origin : String, prefix : String, depth : Int32) : Nil
+    any.as_h?.try &.each do |k, v|
+      # A null key (`~: ...`) names nothing: skipped, rather than folded
+      # into "" and its children taken for top-level entries.
+      next if k.raw.nil?
+      name = k.as_s? || k.raw.to_s
+      key = prefix.empty? ? name : "#{prefix}.#{name}"
+      apply_any v, source, origin, key, depth + 1
+    end
+  end
+
+  # Sets *opt* from *any*, the value the document gives it under *key*.
+  private def self.apply_value(opt : AbstractOption, any : YAML::Any, source : Source, origin : String, key : String) : Nil
+    return if any.raw.nil?
+    # Only a *scalar* is a settable value. A list or a mapping is an error, not
+    # left to `scalar_to_s`, which would stringify its Crystal inspect form
+    # (e.g. `[1, 2, 3]`) into a String option. A quoted scalar that merely
+    # *looks* like a list (`key: "[1,2,3]"`) still applies.
+    if any.as_a? || any.as_h?
+      # As with an unparseable value (`Option#set_from_string`), one that a
+      # higher-precedence source overrides anyway never trips an error.
+      return if source < opt.source
+      raise Error.new("invalid value for #{key.inspect} (#{origin}): an option takes a single value, not a #{any.as_a? ? "list" : "mapping"}")
+    end
+    apply_string opt, scalar_to_s(any), source, "#{origin} (#{key})"
   end
 
   # Does *name* prefix registered keys as a group does (`screen` for

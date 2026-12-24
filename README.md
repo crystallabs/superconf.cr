@@ -54,7 +54,8 @@ by the loaders.
 
 A config file's values reach their options as the text the file wrote, so a
 String option takes `version: 1.10` as `"1.10"` and an enum takes `mode: off`
-without quotes; a null (`key: ~`) leaves the option unset. On the command line
+without quotes; a null (`key: ~`) leaves the option unset, and a list or a
+mapping, which no option takes, raises `Superconf::Error`. On the command line
 a bool is `--flag` / `--no-flag` or `--flag=VALUE`, and everything from a `--`
 on is left for the application.
 
@@ -130,5 +131,16 @@ one into a control, let the user change it, and save the result:
 
 ## Errors
 
-A single `Superconf::Error` covers unknown keys, type mismatches, unparseable
-values, and failed validation — `rescue Superconf::Error` to handle all of them.
+A single `Superconf::Error` covers type mismatches, unparseable values, failed
+validation, malformed config files, and unknown keys passed to the API (`get`,
+`set`, …) — `rescue Superconf::Error` to handle all of them.
+
+An unknown key in a *config file* is ignored by default, since the file may be
+shared or older than the program. To catch typos, handle such keys with
+`on_unknown_key`, before `configure!`; raise there to be strict:
+
+```crystal
+Superconf.on_unknown_key do |key, origin|
+  STDERR.puts "warning: unknown option #{key.inspect} in #{origin}"
+end
+```
