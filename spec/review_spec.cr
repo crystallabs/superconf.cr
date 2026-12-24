@@ -27,4 +27,12 @@ describe Superconf do
     o.set 2
     ReviewSpec.calls.should eq 1
   end
+
+  it "records a new default before on_change blocks run" do
+    o = Superconf.register "rv3.n", 1
+    seen = [] of {Int32, Int32, Bool}
+    o.on_change { seen << {o.value, o.default, o.at_default?} }
+    Superconf.set_default "rv3.n", 2
+    seen.should eq [{2, 2, true}]
+  end
 end

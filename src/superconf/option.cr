@@ -232,8 +232,12 @@ module Superconf
     # must also pass the option's `validate` predicate, if any.
     def set(value : T, source : Source = Source::Runtime, origin : String = "API") : Nil
       return if source < @source
-      validate!(value) { "invalid value #{value.inspect} for option #{@key} (#{origin})" }
+      validate!(value) { invalid_message value, origin }
       assign value, source, origin
+    end
+
+    private def invalid_message(value : T, origin : String) : String
+      "invalid value #{value.inspect} for option #{@key} (#{origin})"
     end
 
     # :nodoc:
@@ -246,10 +250,17 @@ module Superconf
     # :nodoc:
     def try_set_default(value) : Bool
       return false unless value.is_a?(T)
-      # Validate first; record the new default only after it succeeds, so a
-      # value that fails the validator doesn't leave an invalid default behind.
-      set value, Source::Default, "default (set by app)"
-      self.default = value
+      # Validate first, so a value that fails doesn't leave an invalid default
+      # behind; then record the default before assigning, so an `on_change`
+      # block finds the value and the default in agreement.
+      if @source.default?
+        origin = "default (set by app)"
+        validate!(value) { invalid_message value, origin }
+        @default = value
+        assign value, Source::Default, origin
+      else
+        self.default = value
+      end
       true
     end
 
