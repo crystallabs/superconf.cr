@@ -35,4 +35,19 @@ describe Superconf do
     Superconf.set_default "rv3.n", 2
     seen.should eq [{2, 2, true}]
   end
+
+  it "leaves argv as typed when a flag's value is bad" do
+    Superconf.register "rv4.on", false
+    argv = ["--rv4-on=maybe", "file", "--dump-config", "--", "--rv4-on"]
+    typed = argv.dup
+    expect_raises(Superconf::Error, /cannot parse "maybe"/) do
+      Superconf.load_args argv, defer_dump: true
+    end
+    argv.should eq typed
+    argv = ["--rv4-on=yes", "file", "--", "--rv4-on"]
+    Superconf.load_args argv
+    argv.should eq ["file", "--", "--rv4-on"]
+  ensure
+    Superconf.pending_dump = nil
+  end
 end

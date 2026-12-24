@@ -477,7 +477,8 @@ module Superconf
   #
   # Unknown options are ignored so an app's own parsing is left intact. By
   # default the real *argv* is consumed (recognized flags removed); pass
-  # `consume: false` to parse a copy non-destructively. Returns `self`.
+  # `consume: false` to leave it as it is. A bad value raises `Error`, with
+  # *argv* untouched. Returns `self`.
   #
   # With `defer_dump: true`, a `--dump-config` is noted in `pending_dump`
   # instead of dumping and exiting on the spot: for a library that reads the
@@ -486,16 +487,18 @@ module Superconf
   # application (or the library, at a later point of its own) then calls
   # `dump_pending` once every option is registered.
   def self.load_args(argv : Array(String) = ARGV, *, consume : Bool = true, defer_dump : Bool = false)
-    target = consume ? argv : argv.dup
+    # A copy: `parse_args` respells some flags, which must not show in *argv*
+    # when a bad value raises.
+    target = argv.dup
     # Everything from a `--` on is the application's, the `--` included:
     # `OptionParser` would drop the separator, and the application's own
     # parser then take the operands after it for flags. Set aside here, put
     # back once the rest is parsed.
     operands = (i = target.index("--")) ? target.pop(target.size - i) : nil
-    begin
-      parse_args target, defer_dump
-    ensure
+    parse_args target, defer_dump
+    if consume
       target.concat operands if operands
+      argv.replace target
     end
     self
   end
