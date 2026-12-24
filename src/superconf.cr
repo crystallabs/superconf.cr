@@ -1018,8 +1018,6 @@ module Superconf
     end
   end
 
-  # Each JSON dump ends in a newline, as the YAML and env dumps do, so a
-  # `--dump-config json` leaves the terminal's prompt on a line of its own.
   # Emits *key* as a mapping key: plain where YAML reads it back as the same
   # string, quoted where it would read as something else — `on`, `no`,
   # `null`, `010`, `1e3`, a date — and the entry would reload under another
@@ -1049,7 +1047,9 @@ module Superconf
     end
   end
 
-  # Builds a two-space-indented JSON document on *io*, newline-terminated.
+  # Builds a two-space-indented JSON document on *io*, newline-terminated as
+  # the YAML and env dumps are, so a `--dump-config json` leaves the
+  # terminal's prompt on a line of its own.
   private def self.json_document(io : IO, & : JSON::Builder ->) : Nil
     JSON.build(io, indent: "  ") { |j| yield j }
     io << '\n'
