@@ -564,6 +564,10 @@ module Superconf
       @target.default_string
     end
 
+    def at_default? : Bool
+      @target.at_default?
+    end
+
     def set_from_string(str : String, source : Source, origin : String) : Nil
       @target.set_from_string str, source, origin
     end
