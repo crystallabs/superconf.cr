@@ -1060,14 +1060,20 @@ module Superconf
 
   private def self.dump_pretty(io : IO, opts : Array(AbstractOption)) : Nil
     return if opts.empty?
-    values = opts.map(&.stringify)
+    values = opts.map { |o| printable o.stringify }
     kw = {opts.max_of(&.key.size), "OPTION".size}.max
     vw = {values.max_of(&.size), "VALUE".size}.max
     io << "OPTION".ljust(kw) << "  " << "VALUE".ljust(vw) << "  SOURCE\n"
     io << "-" * kw << "  " << "-" * vw << "  ------\n"
     opts.each_with_index do |o, i|
-      io << o.key.ljust(kw) << "  " << values[i].ljust(vw) << "  " << o.origin << '\n'
+      io << o.key.ljust(kw) << "  " << values[i].ljust(vw) << "  " << printable(o.origin) << '\n'
     end
+  end
+
+  # *str* on one line: its control characters as Crystal escapes (`\n`).
+  private def self.printable(str : String) : String
+    return str unless str.each_char.any?(&.control?)
+    str.gsub { |c| c.control? ? c.to_s.inspect[1..-2] : c }
   end
 
   private def self.dump_report(io : IO, opts : Array(AbstractOption)) : Nil

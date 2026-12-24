@@ -77,4 +77,15 @@ describe Superconf do
   ensure
     File.delete path if path
   end
+
+  it "keeps a value with control characters on its row of the pretty dump" do
+    Superconf.register "rv8.s", ""
+    ENV["RV8_S"] = "a\nb\e[1m"
+    Superconf.load_env
+    out = String.build { |s| Superconf.dump(s, Superconf::Format::Pretty) { |o| o.key == "rv8.s" } }
+    out.lines.size.should eq 3
+    out.lines.last.should eq %q(rv8.s   a\nb\e[1m  env RV8_S="a\nb\e[1m")
+  ensure
+    ENV.delete "RV8_S"
+  end
 end
