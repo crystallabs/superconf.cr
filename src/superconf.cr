@@ -516,9 +516,6 @@ module Superconf
     # value handler afterwards with an empty string, which would raise for a
     # typed (non-String) option — record offending flags here and skip them.
     missing = Set(String).new
-    # Every option's *primary* flag. A bool's auto-generated `--no-` negation is
-    # suppressed when it collides with one of these (see below).
-    primary_clis = @@options.values.map(&.cli).to_set
     @@options.each_value do |opt|
       if opt.bool?
         parser.on(opt.cli, opt.description) do
@@ -537,7 +534,7 @@ module Superconf
         # negation would clobber the explicit option's handler non-
         # deterministically. An explicit flag always wins over a derived
         # negation.
-        if no != opt.cli && !primary_clis.includes?(no)
+        if no != opt.cli && !@@cli_owner.has_key?(no)
           parser.on(no, "Disable #{opt.key}") do
             opt.set_from_string("false", Source::CommandLine, "command line (#{no})")
           end
