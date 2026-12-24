@@ -81,9 +81,13 @@ module Superconf
     end
 
     # Unregisters a *block* `#on_change` returned. Returns whether it was
-    # registered.
+    # registered. One registration is removed per call: blocks that capture
+    # nothing are equal when they come from the same place in the code, and
+    # another component's must outlive this one.
     def off_change(block : Proc(Nil)) : Bool
-      !@listeners.delete(block).nil?
+      return false unless i = @listeners.index(block)
+      @listeners.delete_at i
+      true
     end
 
     # Runs the `#on_change` blocks; called by the typed option after its

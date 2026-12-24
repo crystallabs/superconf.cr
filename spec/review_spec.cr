@@ -1,5 +1,10 @@
 require "./spec_helper"
 
+# Counts calls from a block that captures nothing (see the off_change spec).
+module ReviewSpec
+  class_property calls = 0
+end
+
 describe Superconf do
   it "answers at_default? alike through an alias, for a nil default and an empty value" do
     o = Superconf.register "rv1.s", nil.as(String?), parse: Superconf::ENV_STRING
@@ -8,5 +13,18 @@ describe Superconf do
     o.set ""
     o.at_default?.should be_false
     a.at_default?.should be_false
+  end
+
+  it "unregisters one block per off_change, even among equal ones" do
+    o = Superconf.register "rv2.n", 0
+    # Captures nothing, so both registrations hold an equal Proc.
+    handles = Array.new(2) { o.on_change { ReviewSpec.calls += 1 } }
+    o.off_change(handles[0]).should be_true
+    o.set 1
+    ReviewSpec.calls.should eq 1
+    o.off_change(handles[1]).should be_true
+    o.off_change(handles[1]).should be_false
+    o.set 2
+    ReviewSpec.calls.should eq 1
   end
 end
