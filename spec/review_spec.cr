@@ -88,4 +88,18 @@ describe Superconf do
   ensure
     ENV.delete "RV8_S"
   end
+
+  it "does not call a block that an earlier one unregistered" do
+    o = Superconf.register "rv9.n", 0
+    seen = [] of String
+    second = Proc(Nil).new { }
+    o.on_change do
+      seen << "first"
+      o.off_change second
+    end
+    second = o.on_change { seen << "second" }
+    o.on_change { seen << "third" }
+    o.set 1
+    seen.should eq ["first", "third"]
+  end
 end

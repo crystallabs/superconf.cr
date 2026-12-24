@@ -93,10 +93,11 @@ module Superconf
     # Runs the `#on_change` blocks; called by the typed option after its
     # value changed. Over a snapshot of the list, so a block may `off_change`
     # itself (a one-shot) or register another without the walk skipping or
-    # repeating one; a change is rare enough for the copy not to matter.
+    # repeating one; a change is rare enough for the copy not to matter. A
+    # block an earlier one unregistered is not called any more.
     protected def notify_change : Nil
       return if @listeners.empty?
-      @listeners.dup.each &.call
+      @listeners.dup.each { |block| block.call if @listeners.includes?(block) }
     end
 
     # Current value rendered as the string used across env/CLI/config/dumps.
