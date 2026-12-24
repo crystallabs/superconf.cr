@@ -67,4 +67,14 @@ describe Superconf do
     t.value.should eq 1.5.seconds
     expect_raises(Superconf::Error) { f.set_from_string "_1", Superconf::Source::Runtime, "r" }
   end
+
+  it "loads a .json file with surrogate-pair escapes" do
+    s = Superconf.register "rv7.s", ""
+    path = File.tempname("superconf-review", ".json")
+    File.write path, %q({"rv7": {"s": "\ud83d\uDE00 \u00e9 \\ud83d\\ude00"}})
+    Superconf.load_file path
+    s.value.should eq %q(😀 é \ud83d\ude00)
+  ensure
+    File.delete path if path
+  end
 end

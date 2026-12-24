@@ -775,7 +775,20 @@ module Superconf
     rescue ex : IO::Error
       raise Error.new("cannot read config file #{path}: #{ex.os_error.try(&.message) || ex.message}")
     end
+    content = join_surrogates content if path.downcase.ends_with?(".json")
     load_yaml content, "config file #{path}", source
+  end
+
+  # JSON *text* with each `\uD83D\uDE00`-style surrogate pair replaced by the
+  # character it stands for: valid JSON, but an escape YAML refuses. Matching
+  # every escape in turn keeps an escaped backslash before a `u` from being
+  # taken for one.
+  private def self.join_surrogates(text : String) : String
+    return text unless text.valid_encoding? && text.includes?("\\u")
+    text.gsub(/\\(?:u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})|.)/i) do |escape, m|
+      next escape unless high = m[1]?
+      (0x10000 + ((high.to_i(16) - 0xd800) << 10) + (m[2].to_i(16) - 0xdc00)).chr
+    end
   end
 
   # The default per-user config path: `$XDG_CONFIG_HOME/<app_name>/config.yml`,
