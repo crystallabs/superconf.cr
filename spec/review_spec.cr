@@ -102,4 +102,20 @@ describe Superconf do
     o.set 1
     seen.should eq ["first", "third"]
   end
+
+  it "raises Error for a value that is not valid UTF-8, which only the env format holds" do
+    Superconf.register "rv10.s", "a\xffb"
+    # JSON first: an unguarded YAML dump aborts the whole spec run.
+    {Superconf::Format::Json, Superconf::Format::Report, Superconf::Format::Yaml}.each do |format|
+      io = IO::Memory.new
+      expect_raises(Superconf::Error, /cannot dump option "rv10.s"/) do
+        Superconf.dump(io, format) { |o| o.key == "rv10.s" }
+      end
+      io.size.should eq 0
+    end
+    env = String.build { |s| Superconf.dump(s, Superconf::Format::Env) { |o| o.key == "rv10.s" } }
+    env.should eq "export RV10_S='a\xffb'\n"
+  ensure
+    Superconf.set "rv10.s", "" # the registry is shared: leave it dumpable
+  end
 end

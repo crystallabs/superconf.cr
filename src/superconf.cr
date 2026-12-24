@@ -866,7 +866,8 @@ module Superconf
   # Dump the full configuration to *io* in *format*. `:yaml`/`:json` produce
   # valid, re-loadable config files; `:env` is a sourceable shell script;
   # `:pretty` is a human table that also shows each value's source; `:report`
-  # is rich JSON with full per-option metadata.
+  # is rich JSON with full per-option metadata. YAML and JSON hold only valid
+  # UTF-8: a value that is not raises `Error`, with nothing written.
   def self.dump(io : IO = STDOUT, format : Format = Format::Yaml) : Nil
     dump(io, format) { true }
   end
@@ -880,12 +881,22 @@ module Superconf
   # ```
   def self.dump(io : IO = STDOUT, format : Format = Format::Yaml, & : AbstractOption -> Bool) : Nil
     selected = sorted.select { |opt| yield opt }
+    ensure_encodable selected unless format.env? || format.pretty?
     case format
     in Format::Yaml   then dump_yaml io, canonical(selected)
     in Format::Json   then dump_json io, canonical(selected)
     in Format::Env    then dump_env io, canonical(selected)
     in Format::Pretty then dump_pretty io, canonical(selected)
     in Format::Report then dump_report io, selected
+    end
+  end
+
+  # Raises an `Error` if a value of *opts* is not valid UTF-8, which neither
+  # YAML nor JSON can hold (libyaml aborts the process on one).
+  private def self.ensure_encodable(opts : Array(AbstractOption)) : Nil
+    opts.each do |o|
+      next if o.stringify.valid_encoding?
+      raise Error.new("cannot dump option #{o.key.inspect}: its value is not valid UTF-8 (use the env format)")
     end
   end
 
