@@ -95,7 +95,7 @@ appear in the `report` dump with an `alias_of` field.
 `load_args` runs) emits:
 
 * `yaml` (default) and `json` — valid, **re-loadable** config files;
-* `env` — a sourceable `export …='value'` script;
+* `env` — a sourceable `export …='value'` script (`unset …` for a nil value);
 * `pretty` — an aligned table showing each value's **source**;
 * `report` — rich JSON with full per-option metadata.
 

@@ -924,10 +924,15 @@ module Superconf
     dump_format?(str) || raise Error.new("unknown dump format #{str.inspect} (yaml|json|env|pretty|report)")
   end
 
-  # Emit a sourceable shell script: one `export <ENV>='value'` per option.
+  # Emit a sourceable shell script: one `export <ENV>='value'` per option, or
+  # `unset <ENV>` for a nil value, which an empty string would not reload as.
   private def self.dump_env(io : IO, opts : Array(AbstractOption)) : Nil
     opts.each do |o|
-      io << "export " << env_name(o) << '=' << shell_quote(o.stringify) << '\n'
+      if o.nil_value?
+        io << "unset " << env_name(o) << '\n'
+      else
+        io << "export " << env_name(o) << '=' << shell_quote(o.stringify) << '\n'
+      end
     end
   end
 

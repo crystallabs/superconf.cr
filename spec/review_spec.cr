@@ -50,4 +50,12 @@ describe Superconf do
   ensure
     Superconf.pending_dump = nil
   end
+
+  it "dumps a nil value to the env format as unset, not as an empty string" do
+    o = Superconf.register "rv5.s", nil.as(String?), parse: Superconf::ENV_STRING
+    env = -> { String.build { |s| Superconf.dump(s, Superconf::Format::Env) { |opt| opt.key == "rv5.s" } } }
+    env.call.should eq "unset RV5_S\n"
+    o.set ""
+    env.call.should eq "export RV5_S=''\n"
+  end
 end

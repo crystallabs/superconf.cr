@@ -108,6 +108,11 @@ module Superconf
     # Parse *str* and store it, honoring precedence (see `Source`).
     abstract def set_from_string(str : String, source : Source, origin : String) : Nil
 
+    # :nodoc:
+    # Is the current value `nil` (a `String?` option)? It renders as "", which
+    # is a value of its own.
+    abstract def nil_value? : Bool
+
     # Is the value type `Bool`? Governs `--flag` / `--no-flag` generation.
     abstract def bool? : Bool
 
@@ -312,6 +317,11 @@ module Superconf
 
     def default_string : String
       render @default
+    end
+
+    # :nodoc:
+    def nil_value? : Bool
+      @value.nil?
     end
 
     def bool? : Bool
@@ -585,6 +595,11 @@ module Superconf
 
     def set_from_string(str : String, source : Source, origin : String) : Nil
       @target.set_from_string str, source, origin
+    end
+
+    # :nodoc:
+    def nil_value? : Bool
+      @target.nil_value?
     end
 
     def bool? : Bool
