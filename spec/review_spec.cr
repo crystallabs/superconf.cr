@@ -58,4 +58,13 @@ describe Superconf do
     o.set ""
     env.call.should eq "export RV5_S=''\n"
   end
+
+  it "takes digit grouping in floats and durations, as in integers" do
+    f = Superconf.register "rv6.f", 1.0
+    t = Superconf.register "rv6.t", 1.second
+    Superconf.load_yaml "rv6: {f: 1_000.5, t: 1_500ms}", "spec"
+    f.value.should eq 1000.5
+    t.value.should eq 1.5.seconds
+    expect_raises(Superconf::Error) { f.set_from_string "_1", Superconf::Source::Runtime, "r" }
+  end
 end

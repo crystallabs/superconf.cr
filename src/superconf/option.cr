@@ -427,7 +427,7 @@ module Superconf
       {% elsif T < Float::Primitive %}
         # YAML's spellings of the non-finite values, which the YAML dump
         # writes, besides the `inf`/`nan` words `String#to_f` reads.
-        case s = str.strip.downcase
+        case s = ungroup(str.strip.downcase)
         when ".inf", "+.inf" then T::INFINITY
         when "-.inf"         then -T::INFINITY
         when ".nan"          then T::NAN
@@ -462,11 +462,16 @@ module Superconf
       {% end %}
     end
 
+    # *str* without the `_` YAML allows between digits (`1_000.5`).
+    private def ungroup(str : String) : String
+      str.includes?('_') ? str.gsub(/(?<=\d)_(?=\d)/, "") : str
+    end
+
     # Parse a duration string into a `Time::Span`. Optional unit suffix: `ms`,
     # `s`, `m`, `h`, `d`. A bare number with no suffix means seconds. Suffixes
     # are case-insensitive and may be separated from the number by whitespace.
     private def parse_time_span(str : String) : Time::Span
-      s = str.strip
+      s = ungroup str.strip
       m = s.match(/\A([+-]?)(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*([a-zA-Z]*)\z/)
       raise ArgumentError.new(%(expected a duration like "500ms", "2m", "1.5h" or a bare number of seconds)) unless m
       unit_ns = case m[4].downcase
